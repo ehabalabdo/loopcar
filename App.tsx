@@ -8,22 +8,25 @@ import Maintenance from './components/Maintenance';
 import Availability from './components/Availability';
 import InvoicePrint from './components/InvoicePrint';
 import Notifications from './components/Notifications';
+import SuperAdmin from './components/SuperAdmin';
 import { Menu, Bell, Sun, Moon } from 'lucide-react';
-import { Car, Rental, CarStatus, RentalStatus, MaintenanceRecord } from './types';
+import { Car, Rental, CarStatus, RentalStatus, MaintenanceRecord, AppUser } from './types';
 import { getInitialData, formatCurrency, calculateDays } from './utils';
-import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
-import { auth } from './firebase';
 import {
-  loadAllDataFromFirestore,
-  addCarToFirestore,
-  deleteCarFromFirestore,
-  updateCarInFirestore,
-  addRentalToFirestore,
-  deleteRentalFromFirestore,
-  addHistoryToFirestore,
-  syncAllData,
-  resetFirestoreData
-} from './firebaseService';
+  loginUser,
+  ensureDefaultUser,
+  loadAllDataFromNeon,
+  addCarToNeon,
+  deleteCarFromNeon,
+  updateCarInNeon,
+  addRentalToNeon,
+  deleteRentalFromNeon,
+  addHistoryToNeon,
+  addMaintenanceRecordToNeon,
+  deleteMaintenanceRecordFromNeon,
+  resetNeonData
+} from './neonService';
+import { isNeonEnabled } from './neon';
 
 const LoginScreen = () => {
   const [username, setUsername] = useState('');
@@ -44,12 +47,17 @@ const LoginScreen = () => {
     }
     
     try {
-      await signInWithEmailAndPassword(auth, username.trim(), password);
-      setLoading(false);
-      return;
-    } catch (firebaseError: any) {
-      console.warn('Firebase Auth failed:', firebaseError.message);
-      setError('بيانات الدخول غير صحيحة');
+      const user = await loginUser(username.trim(), password);
+      if (user) {
+        localStorage.setItem('loop_auth', 'true');
+        localStorage.setItem('loop_user', JSON.stringify(user));
+        window.location.reload();
+        return;
+      }
+      setError('بيانات الدخول غير صحيحة أو الاشتراك منتهي');
+    } catch (err: any) {
+      console.warn('Login failed:', err.message);
+      setError('حدث خطأ أثناء تسجيل الدخول');
     }
     setLoading(false);
   };
@@ -58,8 +66,8 @@ const LoginScreen = () => {
     <div className="min-h-screen bg-black-900 flex items-center justify-center p-4">
        <div className="w-full max-w-md p-6 md:p-8 bg-black-800 rounded-2xl border border-white/10 shadow-2xl">
           <div className="text-center mb-8">
-            <h1 className="text-2xl md:text-3xl font-bold text-white mb-2 tracking-tighter">PRESTIGE RENTAL</h1>
-            <p className="text-gold-500 uppercase tracking-widest text-[10px] md:text-xs">Luxury Fleet Management - Jordan</p>
+            <h1 className="text-2xl md:text-3xl font-bold text-white mb-2 tracking-tighter">LOOP CAR RENTAL</h1>
+            <p className="text-gold-500 uppercase tracking-widest text-[10px] md:text-xs">Professional Fleet Management</p>
           </div>
           
           <form onSubmit={handleLogin} className="space-y-6">
@@ -96,6 +104,7 @@ const LoginScreen = () => {
 const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [preSelectedCarId, setPreSelectedCarId] = useState<string | null>(null);
@@ -127,62 +136,61 @@ const App: React.FC = () => {
   }, [isDarkMode]);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      console.log('[auth] state changed:', user ? user.email : 'signed out');
-      try {
+    const initApp = async () => {
+      const savedAuth = localStorage.getItem('loop_auth');
+      const savedUser = localStorage.getItem('loop_user');
+      
+      if (savedAuth === 'true' && savedUser) {
+        let user: AppUser | null = null;
+        try { user = JSON.parse(savedUser); } catch { /* ignore */ }
+        
         if (user) {
           setIsAuthenticated(true);
+          setCurrentUser(user);
+          
+          // Super admin without tenant just goes to admin panel
+          if (user.role === 'super_admin' && !user.tenantId) {
+            setActiveTab('admin');
+            setIsLoading(false);
+            return;
+          }
 
           try {
-            const firestoreData = await loadAllDataFromFirestore();
-            console.log('[firestore] load success');
-            setCars(firestoreData.cars || []);
-            setRentals((firestoreData.rentals || []).map(r => ({
+            await ensureDefaultUser();
+            const data = await loadAllDataFromNeon(user.tenantId);
+            setCars(data.cars || []);
+            setRentals((data.rentals || []).map(r => ({
               ...r,
               baseCost: r.baseCost ?? r.totalCost ?? 0,
-              fineAmount: r.fineAmount ?? 0,
+              fineAmount: (r as any).fineAmount ?? 0,
               totalCost: r.totalCost ?? (r.baseCost ?? 0)
             })));
-            setHistory((firestoreData.history || []).map(r => ({
+            setHistory((data.history || []).map(r => ({
               ...r,
               baseCost: r.baseCost ?? r.totalCost ?? 0,
-              fineAmount: r.fineAmount ?? 0,
+              fineAmount: (r as any).fineAmount ?? 0,
               totalCost: r.totalCost ?? (r.baseCost ?? 0)
             })));
           } catch (error) {
-            console.warn('[firestore] load failed', error);
-            setCars([]);
-            setRentals([]);
-            setHistory([]);
+            console.warn('[neon] load failed', error);
           }
-        } else {
-          setIsAuthenticated(false);
-          setCars([]);
-          setRentals([]);
-          setHistory([]);
         }
-      } finally {
-        setIsLoading(false);
       }
-    });
-
-    return () => unsubscribe();
+      setIsLoading(false);
+    };
+    initApp();
   }, []);
 
-  useEffect(() => {
-    if (isAuthenticated) {
-      syncAllData(cars, rentals, history)
-        .then(() => console.log('[firestore] sync success'))
-        .catch(err => console.warn('Failed to sync to Firestore:', err));
-    }
-  }, [cars, isAuthenticated, rentals, history]);
-
   const handleLogout = async () => {
-    try {
-      await signOut(auth);
-    } catch (error) {
-      console.warn('Firebase signOut error:', error);
-    }
+    localStorage.removeItem('loop_auth');
+    localStorage.removeItem('loop_user');
+    localStorage.removeItem('loop_super_verified');
+    setIsAuthenticated(false);
+    setCurrentUser(null);
+    setCars([]);
+    setRentals([]);
+    setHistory([]);
+    window.location.reload();
   };
 
   const handleReset = async () => {
@@ -190,7 +198,7 @@ const App: React.FC = () => {
     if (!confirmed) return;
 
     try {
-      await resetFirestoreData();
+      await resetNeonData(currentUser?.tenantId);
       localStorage.clear();
       setCars([]);
       setRentals([]);
@@ -205,13 +213,13 @@ const App: React.FC = () => {
   const addCar = (car: Car) => {
     setCars([...cars, car]);
     if (isAuthenticated) {
-      addCarToFirestore(car).catch(err => console.warn('Failed to sync car:', err));
+      addCarToNeon(car, currentUser?.tenantId).catch(err => console.warn('Failed to sync car:', err));
     }
   };
   const deleteCar = (id: string) => {
     setCars(cars.filter(c => c.id !== id));
     if (isAuthenticated) {
-      deleteCarFromFirestore(id).catch(err => console.warn('Failed to delete car:', err));
+      deleteCarFromNeon(id).catch(err => console.warn('Failed to delete car:', err));
     }
   };
   const updateCarStatus = (id: string, status: CarStatus) => {
@@ -225,14 +233,14 @@ const App: React.FC = () => {
     setCars(updatedCars);
     const updatedCar = updatedCars.find(c => c.id === id);
     if (updatedCar && isAuthenticated) {
-      updateCarInFirestore(updatedCar).catch(err => console.warn('Failed to update car:', err));
+      updateCarInNeon(updatedCar).catch(err => console.warn('Failed to update car:', err));
     }
   };
 
   const updateCarDetails = (updatedCar: Car) => {
     setCars(prev => prev.map(c => c.id === updatedCar.id ? updatedCar : c));
     if (isAuthenticated) {
-      updateCarInFirestore(updatedCar).catch(err => console.warn('Failed to update car:', err));
+      updateCarInNeon(updatedCar).catch(err => console.warn('Failed to update car:', err));
     }
   };
 
@@ -249,7 +257,8 @@ const App: React.FC = () => {
     setCars(updatedCars);
     const updatedCar = updatedCars.find(c => c.id === carId);
     if (updatedCar && isAuthenticated) {
-      updateCarInFirestore(updatedCar).catch(err => console.warn('Failed to add maintenance record:', err));
+      updateCarInNeon(updatedCar).catch(err => console.warn('Failed to update car:', err));
+      addMaintenanceRecordToNeon(carId, record, currentUser?.tenantId).catch(err => console.warn('Failed to add maintenance record:', err));
     }
   };
 
@@ -266,7 +275,8 @@ const App: React.FC = () => {
     setCars(updatedCars);
     const updatedCar = updatedCars.find(c => c.id === carId);
     if (updatedCar && isAuthenticated) {
-      updateCarInFirestore(updatedCar).catch(err => console.warn('Failed to delete maintenance record:', err));
+      updateCarInNeon(updatedCar).catch(err => console.warn('Failed to update car:', err));
+      deleteMaintenanceRecordFromNeon(recordId).catch(err => console.warn('Failed to delete maintenance record:', err));
     }
   };
 
@@ -297,10 +307,10 @@ const App: React.FC = () => {
     setPreSelectedCarId(null);
     
     if (isAuthenticated) {
-      addRentalToFirestore(rental).catch(err => console.warn('Failed to sync rental:', err));
+      addRentalToNeon(rental, currentUser?.tenantId).catch(err => console.warn('Failed to sync rental:', err));
       const updatedCar = updatedCars.find(c => c.id === rental.carId);
       if (updatedCar) {
-        updateCarInFirestore(updatedCar).catch(err => console.warn('Failed to update car:', err));
+        updateCarInNeon(updatedCar).catch(err => console.warn('Failed to update car:', err));
       }
     }
   };
@@ -348,11 +358,11 @@ const App: React.FC = () => {
        }
        
        if (isAuthenticated) {
-         addHistoryToFirestore(completedRental).catch(err => console.warn('Failed to sync history:', err));
-         deleteRentalFromFirestore(rentalId).catch(err => console.warn('Failed to delete rental:', err));
+         addHistoryToNeon(completedRental).catch(err => console.warn('Failed to sync history:', err));
+         deleteRentalFromNeon(rentalId).catch(err => console.warn('Failed to delete rental:', err));
          const updatedCar = updatedCars.find(c => c.id === rental.carId);
          if (updatedCar) {
-           updateCarInFirestore(updatedCar).catch(err => console.warn('Failed to update car:', err));
+           updateCarInNeon(updatedCar).catch(err => console.warn('Failed to update car:', err));
          }
        }
     }
@@ -373,7 +383,7 @@ const App: React.FC = () => {
           baseCost: newBaseCost,
           totalCost: newBaseCost + finesTotal
         };
-        if (isAuthenticated) addRentalToFirestore(updatedRental).catch(err => console.warn('Failed to sync rental:', err));
+        if (isAuthenticated) addRentalToNeon(updatedRental, currentUser?.tenantId).catch(err => console.warn('Failed to sync rental:', err));
         return updatedRental;
       }
       return r;
@@ -419,6 +429,7 @@ const App: React.FC = () => {
         onNotificationsClick={() => setIsNotificationsOpen(true)}
         onThemeToggle={() => setIsDarkMode(!isDarkMode)}
         isDarkMode={isDarkMode}
+        isAdmin={currentUser?.role === 'super_admin'}
         customLogo={customLogo}
         notificationCount={(() => {
           const maintenanceCount = cars.filter(car => {
@@ -514,8 +525,8 @@ const App: React.FC = () => {
           </button>
         </div>
         <div className="text-right">
-            <p className="text-xs font-bold text-white leading-tight">PRESTIGE RENTAL</p>
-            <p className="text-[8px] text-gold-500 tracking-widest text-left uppercase">Jordan Elite</p>
+            <p className="text-xs font-bold text-white leading-tight">LOOP RENTAL</p>
+            <p className="text-[8px] text-gold-500 tracking-widest text-left uppercase">Professional Fleet</p>
         </div>
       </div>
 
@@ -549,7 +560,7 @@ const App: React.FC = () => {
               onUpdateRental={(updatedRental) => {
                 setRentals(prev => prev.map(r => r.id === updatedRental.id ? updatedRental : r));
                 if (isAuthenticated) {
-                  addRentalToFirestore(updatedRental).catch(err => console.warn('Failed to sync rental update:', err));
+                  addRentalToNeon(updatedRental, currentUser?.tenantId).catch(err => console.warn('Failed to sync rental update:', err));
                 }
               }}
               initialSelectedCarId={preSelectedCarId || undefined}
@@ -557,6 +568,7 @@ const App: React.FC = () => {
           )}
           {activeTab === 'availability' && <Availability cars={cars} rentals={rentals} />}
           {activeTab === 'history' && <History history={history} cars={cars} />}
+          {activeTab === 'admin' && <SuperAdmin onBackup={handleReset} onRestore={handleReset} onReset={handleReset} />}
           {activeTab === 'maintenance' && <Maintenance cars={cars} onAddMaintenanceRecord={addMaintenanceRecord} onDeleteMaintenanceRecord={deleteMaintenanceRecord} />}
         </div>
       </main>

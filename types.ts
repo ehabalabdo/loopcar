@@ -4,6 +4,44 @@ export enum CarStatus {
   MAINTENANCE = 'صيانة'
 }
 
+// ============ Tenant / Subscription Types ============
+export type SubscriptionPlan = 'basic' | 'pro' | 'enterprise';
+export type UserRole = 'super_admin' | 'admin' | 'user';
+
+export interface Tenant {
+  id: string;
+  name: string;
+  ownerName: string;
+  email: string;
+  phone: string;
+  subscriptionPlan: SubscriptionPlan;
+  subscriptionStart: string;
+  subscriptionEnd: string | null;
+  maxCars: number;
+  maxUsers: number;
+  isActive: boolean;
+  notes: string;
+  createdAt: string;
+  carsCount?: number;
+  usersCount?: number;
+  rentalsCount?: number;
+}
+
+export interface AppUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  tenantId: string | null;
+  isActive: boolean;
+}
+
+export const PLAN_LIMITS: Record<SubscriptionPlan, { maxCars: number; maxUsers: number; label: string; price: string }> = {
+  basic: { maxCars: 10, maxUsers: 3, label: 'أساسي', price: '50 د.أ/شهر' },
+  pro: { maxCars: 30, maxUsers: 10, label: 'احترافي', price: '100 د.أ/شهر' },
+  enterprise: { maxCars: 999, maxUsers: 50, label: 'مؤسسي', price: '200 د.أ/شهر' },
+};
+
 export interface MaintenanceRecord {
   id: string;
   date: string; // ISO String

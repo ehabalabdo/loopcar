@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Car, Rental, CarStatus, RentalStatus } from '../types';
-import { generateId, formatCurrency, calculateDays, getRentalDisplayStatus, getStatusLabel, getStatusColor } from '../utils';
-import { formatDateNumeric } from '@/utils/date';
+import { generateId, formatCurrency, calculateDays, getRentalDisplayStatus, getStatusLabel, getStatusColor, formatDateNumeric } from '../utils';
 
 import { User, Phone, Clock, ArrowRightLeft, AlertCircle, Gauge, PlusCircle, Banknote, Camera } from 'lucide-react';
 import html2canvas from 'html2canvas';

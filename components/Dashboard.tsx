@@ -1,8 +1,7 @@
 import React from 'react';
 import { Car, Rental, CarStatus } from '../types';
 import { CarFront, Banknote, CalendarCheck, Activity, CheckCircle2, Clock, AlertTriangle, ChevronLeft, ShieldCheck } from 'lucide-react';
-import { formatCurrency, getRentalDisplayStatus, getStatusLabel, getStatusColor } from '../utils';
-import { formatDateNumeric } from '@/utils/date';
+import { formatCurrency, getRentalDisplayStatus, getStatusLabel, getStatusColor, formatDateNumeric } from '../utils';
 
 
 interface DashboardProps {

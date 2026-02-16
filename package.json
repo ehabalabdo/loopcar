@@ -1,7 +1,7 @@
 {
-  "name": "prestige-car-rental",
+  "name": "loop-car-rental",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "firebase": "^11.1.0",
+    "@neondatabase/serverless": "^1.0.2",
     "html-to-image": "^1.11.13",
     "html2canvas": "^1.4.1",
     "jspdf": "^3.0.4",

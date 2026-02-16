@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Car, Key, History, Wrench, LogOut, X, ShieldCheck, Calendar, Bell, Sun, Moon } from 'lucide-react';
+import { LayoutDashboard, Car, Key, History, Wrench, LogOut, X, ShieldCheck, Calendar, Bell, Sun, Moon, Settings } from 'lucide-react';
 
 interface SidebarProps {
   activeTab: string;
@@ -11,11 +11,12 @@ interface SidebarProps {
   onNotificationsClick?: () => void;
   onThemeToggle?: () => void;
   isDarkMode?: boolean;
+  isAdmin?: boolean;
   notificationCount?: number;
   customLogo?: string | null;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, onReset, isOpen, onClose, onNotificationsClick, onThemeToggle, isDarkMode, notificationCount = 0, customLogo }) => {
+const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, onReset, isOpen, onClose, onNotificationsClick, onThemeToggle, isDarkMode, isAdmin = false, notificationCount = 0, customLogo }) => {
   const menuItems = [
     { id: 'dashboard', label: 'الرئيسية', icon: <LayoutDashboard size={20} /> },
     { id: 'fleet', label: 'الأسطول', icon: <Car size={20} /> },
@@ -23,6 +24,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, onLogout, on
     { id: 'availability', label: 'جدول التوافر', icon: <Calendar size={20} /> },
     { id: 'maintenance', label: 'الصيانة', icon: <Wrench size={20} /> },
     { id: 'history', label: 'السجل', icon: <History size={20} /> },
+    ...(isAdmin ? [{ id: 'admin', label: 'لوحة التحكم', icon: <Settings size={20} /> }] : []),
   ];
 
   const sidebarClasses = `
